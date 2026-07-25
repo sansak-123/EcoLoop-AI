@@ -1,0 +1,6 @@
+streamlit>=1.37,<2
+plotly>=5.22,<6
+pandas>=2.2,<3
+fastmcp>=2.0,<3
+eppy>=0.5.63
+pytest>=8.0,<9
