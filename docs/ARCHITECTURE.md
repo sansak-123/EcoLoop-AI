@@ -36,7 +36,7 @@ Suggested system prompt:
 
 ## Running with EnergyPlus
 
-The included `models/*.idf` files are lightweight scaffolds. For final annual evidence, import the DOE MediumOffice prototype, attach `EcoLoop Cooling Override` and `EcoLoop Heating Override` to `ZoneControl:Thermostat` schedules, then run `ecoloop.energyplus_adapter`. Set `ENERGYPLUS_HOME` to the EnergyPlus installation directory. The adapter uses `callback_end_zone_timestep_after_zone_reporting` and `set_actuator_value`, which is live forward injection—not restart-based file swapping.
+The included `models/*.idf` files are lightweight scaffolds. For final annual evidence, import the DOE MediumOffice prototype, attach `EcoLoop Cooling Override` and `EcoLoop Heating Override` to `ZoneControl:Thermostat` schedules, then run `ecoloop.energyplus_adapter`. Set `ENERGYPLUS_HOME` to the EnergyPlus installation directory. The adapter uses `callback_begin_zone_timestep_before_init_heat_balance` and `set_actuator_value`, which is live forward injection—not restart-based file swapping.
 
 ## 3-minute demo storyboard
 

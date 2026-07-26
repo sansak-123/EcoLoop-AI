@@ -27,6 +27,14 @@ ZONES = [
 ]
 
 
+def zone_api_key(zone: str) -> str:
+    return zone.upper().replace(" ", "_")
+
+
+def zone_pmv_key(zone: str) -> str:
+    return f"{zone_api_key(zone)} PEOPLE"
+
+
 class OllamaSupervisor:
     """Narrow tool-calling client for a local Ollama model.
 
@@ -72,43 +80,97 @@ class LiveEnergyPlusController:
         self.guardrails, self.fallback = Guardrails(), GridAwareController()
         self.llm = None if use_baseline else (OllamaSupervisor() if use_llm else None)
         self.current_heat, self.current_cool = 21.0, 24.0
+        self.electricity_is_meter = True
+
+    def _list_api_data_lines(self, api, state) -> list[str]:
+        try:
+            raw = api.exchange.list_available_api_data_csv(state)
+            return raw.decode("utf-8", errors="ignore").splitlines()
+        except Exception:
+            return []
+
+    def _get_variable_handle(self, api, state, name: str, key: str) -> int:
+        candidates = [
+            key,
+            key.upper(),
+            key.lower(),
+            key.replace("_", " "),
+            key.replace("_", " ").upper(),
+            f"{key} PEOPLE",
+            f"{key.upper()} PEOPLE",
+            f"{key.replace('_', ' ').upper()} PEOPLE",
+        ]
+        for candidate in candidates:
+            if not candidate:
+                continue
+            handle = api.exchange.get_variable_handle(state, name, candidate)
+            if handle >= 0:
+                return handle
+        for line in self._list_api_data_lines(api, state):
+            if name not in line:
+                continue
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) < 2:
+                continue
+            candidate = parts[1]
+            if not candidate:
+                continue
+            handle = api.exchange.get_variable_handle(state, name, candidate)
+            if handle >= 0:
+                return handle
+        return -1
+
+    def _get_meter_handle(self, api, state, candidates: list[str]) -> int:
+        for candidate in candidates:
+            if not candidate:
+                continue
+            handle = api.exchange.get_meter_handle(state, candidate)
+            if handle >= 0:
+                return handle
+        for line in self._list_api_data_lines(api, state):
+            if not line.startswith("OutputMeter,") or "Electricity" not in line:
+                continue
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) < 2:
+                continue
+            candidate = parts[1]
+            if not candidate:
+                continue
+            handle = api.exchange.get_meter_handle(state, candidate)
+            if handle >= 0:
+                return handle
+        return -1
 
     def _request_variables(self, api, state) -> None:
         # Variables must be requested before handle lookup so they are available in the running simulation.
         api.exchange.request_variable(state, "Site Outdoor Air Drybulb Temperature", "Environment")
+        api.exchange.request_variable(state, "Facility Total Purchased Electricity Energy", "WHOLE BUILDING")
+        api.exchange.request_variable(state, "Facility Net Purchased Electricity Energy", "WHOLE BUILDING")
         for zone in ZONES:
-            api.exchange.request_variable(state, "Zone Mean Air Temperature", zone)
-            api.exchange.request_variable(state, "Zone Thermal Comfort Fanger Model PMV", zone)
-            api.exchange.request_variable(state, "Zone People Occupant Count", zone)
+            api.exchange.request_variable(state, "Zone Mean Air Temperature", zone_api_key(zone))
+            api.exchange.request_variable(state, "Zone Thermal Comfort Fanger Model PMV", zone_pmv_key(zone))
+            api.exchange.request_variable(state, "Zone People Occupant Count", zone_api_key(zone))
 
     def _init_handles(self, api, state) -> None:
-        def get_variable(name: str, key: str) -> int:
-            handle = api.exchange.get_variable_handle(state, name, key)
-            if handle >= 0:
-                return handle
-            if key:
-                alt = api.exchange.get_variable_handle(state, name, "")
-                if alt >= 0:
-                    return alt
-            return -1
+        self.handles["cool"] = api.exchange.get_actuator_handle(state, "Schedule:Compact", "Schedule Value", "CLGSETP_SCH")
+        self.handles["heat"] = api.exchange.get_actuator_handle(state, "Schedule:Compact", "Schedule Value", "HTGSETP_SCH")
 
-        if not self.use_baseline:
-            self.handles["cool"] = api.exchange.get_actuator_handle(state, "Schedule:Compact", "Schedule Value", "CLGSETP_SCH")
-            self.handles["heat"] = api.exchange.get_actuator_handle(state, "Schedule:Compact", "Schedule Value", "HTGSETP_SCH")
-
-        self.handles["electricity"] = api.exchange.get_meter_handle(state, "Electricity:Facility")
+        self.electricity_is_meter = True
+        self.handles["electricity"] = self._get_meter_handle(api, state, ["Electricity:Facility", "Electricity Facility", "ElectricityFacility"])
         if self.handles["electricity"] < 0:
-            self.handles["electricity"] = api.exchange.get_meter_handle(state, "Electricity Facility")
-            if self.handles["electricity"] < 0:
-                self.handles["electricity"] = api.exchange.get_meter_handle(state, "ElectricityFacility")
+            self.handles["electricity"] = self._get_variable_handle(api, state, "Facility Total Purchased Electricity Energy", "WHOLE BUILDING")
+            self.electricity_is_meter = False
+        if self.handles["electricity"] < 0:
+            self.handles["electricity"] = self._get_variable_handle(api, state, "Facility Net Purchased Electricity Energy", "WHOLE BUILDING")
+            self.electricity_is_meter = False
 
-        self.handles["outdoor"] = get_variable("Site Outdoor Air Drybulb Temperature", "Environment")
+        self.handles["outdoor"] = self._get_variable_handle(api, state, "Site Outdoor Air Drybulb Temperature", "Environment")
         if self.handles["outdoor"] < 0:
-            self.handles["outdoor"] = get_variable("Site Outdoor Air Drybulb Temperature", "")
+            self.handles["outdoor"] = self._get_variable_handle(api, state, "Site Outdoor Air Drybulb Temperature", "")
         for zone in ZONES:
-            self.handles[f"temp:{zone}"] = get_variable("Zone Mean Air Temperature", zone)
-            self.handles[f"pmv:{zone}"] = get_variable("Zone Thermal Comfort Fanger Model PMV", zone)
-            self.handles[f"occ:{zone}"] = get_variable("Zone People Occupant Count", zone)
+            self.handles[f"temp:{zone}"] = self._get_variable_handle(api, state, "Zone Mean Air Temperature", zone_api_key(zone))
+            self.handles[f"pmv:{zone}"] = self._get_variable_handle(api, state, "Zone Thermal Comfort Fanger Model PMV", zone_pmv_key(zone))
+            self.handles[f"occ:{zone}"] = self._get_variable_handle(api, state, "Zone People Occupant Count", zone_api_key(zone))
 
         for name, handle in sorted(self.handles.items()):
             print(f"ENERGYP+ handle {name}: {handle}")
@@ -135,7 +197,11 @@ class LiveEnergyPlusController:
             return
         if not self.handles_ready:
             self._init_handles(api, state)
-        if not self.use_baseline and self.handles.get("heat", -1) >= 0 and self.handles.get("cool", -1) >= 0:
+        if self.use_baseline:
+            if self.handles.get("heat", -1) >= 0 and self.handles.get("cool", -1) >= 0:
+                api.exchange.set_actuator_value(state, self.handles["heat"], 21.0)
+                api.exchange.set_actuator_value(state, self.handles["cool"], 24.0)
+        elif self.handles.get("heat", -1) >= 0 and self.handles.get("cool", -1) >= 0:
             api.exchange.set_actuator_value(state, self.handles["heat"], float(self.current_heat))
             api.exchange.set_actuator_value(state, self.handles["cool"], float(self.current_cool))
         hour = api.exchange.hour(state)
@@ -148,7 +214,14 @@ class LiveEnergyPlusController:
             occ = api.exchange.get_variable_value(state, self.handles[f"occ:{zone}"]) > 0 if self.handles[f"occ:{zone}"] >= 0 else False
             zones.append(ZoneState(zone, temp, pmv, occ, self.current_cool, self.current_heat))
         outdoor_c = api.exchange.get_variable_value(state, self.handles["outdoor"]) if self.handles["outdoor"] >= 0 else zones[0].temperature_c
-        electricity_joules = api.exchange.get_meter_value(state, self.handles["electricity"]) if self.handles["electricity"] >= 0 else 0.0
+        if self.handles["electricity"] >= 0:
+            electricity_joules = (
+                api.exchange.get_meter_value(state, self.handles["electricity"])
+                if self.electricity_is_meter
+                else api.exchange.get_variable_value(state, self.handles["electricity"])
+            )
+        else:
+            electricity_joules = 0.0
         if self.last_telemetry_tick != tick:
             if self.previous_electricity_joules is None or self.handles["electricity"] < 0:
                 hour_kwh = 0.0
@@ -224,8 +297,7 @@ def run_energyplus(idf: str, weather: str, output: str = "outputs/energyplus/liv
     api, state = EnergyPlusAPI(), None
     state = api.state_manager.new_state()
     controller = LiveEnergyPlusController(Path(output), use_llm, decision_every_hours, use_baseline)
-    controller._request_variables(api, state)
-    api.runtime.callback_end_zone_timestep_after_zone_reporting(state, lambda s: controller.callback(s, api))
+    api.runtime.callback_begin_zone_timestep_before_init_heat_balance(state, lambda s: controller.callback(s, api))
     result = api.runtime.run_energyplus(state, ["-w", weather, "-d", output, idf])
     controller.save_outputs()
     api.state_manager.delete_state(state)
