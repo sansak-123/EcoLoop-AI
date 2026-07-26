@@ -65,7 +65,8 @@ html, body, [class*="css"] {{ font-family: {FONT}; }}
 
 PLOT_LAYOUT = dict(
     paper_bgcolor="white", plot_bgcolor="white", font=dict(family=FONT, color=INK, size=12),
-    margin=dict(l=10, r=10, t=10, b=10), legend=dict(orientation="h", y=1.12),
+    margin=dict(l=10, r=10, t=10, b=10),
+    legend=dict(orientation="h", y=1.12, font=dict(color=INK, size=11), bgcolor="rgba(0,0,0,0)"),
 )
 
 
@@ -219,7 +220,9 @@ if picked["kind"] == "paired":
         fig = go.Figure()
         for zone, group in sample.groupby("zone"):
             fig.add_trace(go.Scatter(y=group["temperature_c"].tolist(), mode="lines", name=zone, line=dict(width=1)))
-        fig.update_layout(**PLOT_LAYOUT, height=260, yaxis_title="°C")
+        zone_layout = {**PLOT_LAYOUT, "margin": dict(l=10, r=10, t=80, b=10),
+                       "legend": dict(orientation="h", y=1.35, font=dict(color=INK, size=9), bgcolor="rgba(0,0,0,0)")}
+        fig.update_layout(**zone_layout, height=320, yaxis_title="°C")
         st.plotly_chart(fig, width='stretch')
         st.markdown('</div>', unsafe_allow_html=True)
 

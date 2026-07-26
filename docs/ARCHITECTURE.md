@@ -69,16 +69,6 @@ python -m ecoloop.energyplus_adapter --idf models/medium_office_agent.idf --outp
 
 `--demo-days N` truncates the model's `RunPeriod` to N days from Jan 1 in a generated `*_demo.idf`, purely so the LLM path can be exercised and captured in minutes instead of hours.
 
-## 3-minute demo storyboard
-
-| Time | Show | Claim |
-|---|---|---|
-| 0:00–0:25 | Architecture + problem | Buildings need grid-aware autonomy |
-| 0:25–1:20 | `--demo-days` run: terminal streams EnergyPlus timesteps; dashboard ledger shows a live `ollama_tool_call` entry with its rationale; setpoint visibly changes | The LLM is genuinely deciding, routed through the real MCP tool |
-| 1:20–2:00 | Decision ledger during a peak window | The building explains why it coasts/pre-cools |
-| 2:00–2:25 | `read_simulation_errors` / `patch_idf` called directly against a deliberately broken field | The repair tool works even though it isn't autonomously triggered yet — say so on camera |
-| 2:25–3:00 | Baseline vs agent dashboard, from `eplusout.sql` | Quantified, audited energy/cost/carbon/comfort outcome |
-
 ## Evidence caveat
 
 `ecoloop/run.py`'s `DigitalTwin` is a deterministic surrogate for CI/portable demo only — always label its output as such in the dashboard, never as the EnergyPlus result. The EnergyPlus baseline/agent pair under `outputs/energyplus/{baseline,live_agent}` is the number that goes in the submission.
