@@ -1,0 +1,10 @@
+{
+  "source": "live_agent",
+  "mode": "baseline",
+  "total_kwh": 767959.1114,
+  "total_gas_kwh": 60361.2586,
+  "total_co2_kg": 387335.5091,
+  "total_cost": 148779.1741,
+  "occupied_comfort_violation_zone_hours": 3047,
+  "rows": 139320
+}

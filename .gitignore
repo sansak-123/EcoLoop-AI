@@ -1,6 +1,33 @@
 __pycache__/
 .pytest_cache/
 .venv/
-outputs/
+.claude/
 *.pyc
 node_modules/
+models/*_demo.idf
+
+# outputs/: keep only the lightweight evidence files needed to grade the
+# Quantitative Savings Dashboard without re-running EnergyPlus. Everything
+# else here (.sql, .eso, .mtr, etc.) is EnergyPlus's own large internal
+# output and isn't needed to verify the results.
+outputs/*
+!outputs/energyplus/
+outputs/energyplus/*
+!outputs/energyplus/baseline/
+!outputs/energyplus/live_agent/
+!outputs/energyplus/demo_llm/
+outputs/energyplus/baseline/*
+outputs/energyplus/live_agent/*
+outputs/energyplus/demo_llm/*
+!outputs/energyplus/baseline/metrics.json
+!outputs/energyplus/baseline/energy_hourly.csv
+!outputs/energyplus/baseline/decision_ledger.jsonl
+!outputs/energyplus/baseline/telemetry.csv
+!outputs/energyplus/live_agent/metrics.json
+!outputs/energyplus/live_agent/energy_hourly.csv
+!outputs/energyplus/live_agent/decision_ledger.jsonl
+!outputs/energyplus/live_agent/telemetry.csv
+!outputs/energyplus/demo_llm/metrics.json
+!outputs/energyplus/demo_llm/energy_hourly.csv
+!outputs/energyplus/demo_llm/decision_ledger.jsonl
+!outputs/energyplus/demo_llm/telemetry.csv

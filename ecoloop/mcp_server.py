@@ -41,12 +41,12 @@ try:
         return outlook(hour)
 
     @mcp.tool()
-    def set_zone_setpoints(zone: str, heating_c: float, cooling_c: float, reason: str) -> dict:
+    def set_zone_setpoints(zone: str, heating_c: float, cooling_c: float, reason: str, source: str = "mcp_llm") -> dict:
         """Validate a supervisory action and append it to the public decision ledger."""
         heat, cool = clamp(heating_c, cooling_c)
         if not reason.strip():
             raise ValueError("A human-readable reason is mandatory.")
-        record = {"zone": zone, "heating_c": heat, "cooling_c": cool, "reason": reason, "source": "mcp_llm"}
+        record = {"zone": zone, "heating_c": heat, "cooling_c": cool, "reason": reason, "source": source}
         ROOT.mkdir(parents=True, exist_ok=True)
         with (ROOT / "decision_ledger.jsonl").open("a", encoding="utf-8") as f: f.write(json.dumps(record) + "\n")
         return {"accepted": True, "action": record}
